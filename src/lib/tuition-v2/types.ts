@@ -76,6 +76,8 @@ export type TuitionV2Session = {
   source: TuitionV2SessionSource;
   cancelled: boolean;
   cancelReason?: string;
+  /** Additional weekly time: legacy weekday-only enrollment does not opt in. */
+  requiresSlotSelection?: boolean;
   /** Explicit training date from a schedule period — bill all swimmers at level unless skip. */
   extraTraining?: boolean;
 };
@@ -102,6 +104,10 @@ export type TuitionV2SwimmerEnrollment = {
   parentName: string;
   parentEmail: string;
   regularWeekdays: number[];
+  /** Resolved explicit recurring selections for a particular month. */
+  regularSlots?: TuitionV2WeeklySlot[];
+  /** Effective-month timeline; earlier months retain weekday-only behavior. */
+  regularSlotsByMonth?: Record<string, TuitionV2WeeklySlot[]>;
   /** First actual training date, inclusive. Registration date is unrelated. */
   trainingStartDate?: string;
   /** New enrollments wait for an explicit first training date. */

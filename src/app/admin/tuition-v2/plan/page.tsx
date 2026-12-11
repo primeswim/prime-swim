@@ -4,6 +4,10 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { useRouter, useSearchParams } from "next/navigation";
 import { auth } from "@/lib/firebase";
 import { useIsAdminFromDB } from "@/hooks/useIsAdminFromDB";
+import { filterTrainingDayRows } from "@/lib/tuition-v2/training-day-filters";
+import { PoolSelect } from "@/components/pool-select";
+import { SessionResponseEditor } from "@/components/session-response-editor";
+import { TrainingSlotPicker } from "@/components/training-slot-picker";
 import Header from "@/components/header";
 import { TuitionV2HubNav } from "@/components/tuition-v2-hub-nav";
 import { Button } from "@/components/ui/button";
@@ -55,6 +59,9 @@ type TrainingDayRow = {
   swimmerName: string;
   level: string;
   regularWeekdays: number[];
+  regularSlots: TuitionV2WeeklySlot[];
+  availableSlots: TuitionV2WeeklySlot[];
+  effectiveMonth: string;
   trainingStartDate: string;
   trainingStartRequired: boolean;
   monthEnrollment?: TuitionV2SwimmerEnrollment;
@@ -140,6 +147,10 @@ function TuitionV2PlanContent() {
   const [selectedMonth, setSelectedMonth] = useState(
     () => searchParams.get("month") || getNextMonth()
   );
+  const [activeTab, setActiveTab] = useState("level-templates");
+  const [poolNames, setPoolNames] = useState<string[]>([]);
+  const [newPoolName, setNewPoolName] = useState("");
+  const [savingPool, setSavingPool] = useState(false);
   const [monthDoc, setMonthDoc] = useState<TuitionV2MonthDoc | null>(null);
   const [levelPlans, setLevelPlans] = useState<TuitionV2LevelPlan[]>([]);
   const [sessionOverrides, setSessionOverrides] = useState<TuitionV2Session[]>([]);
@@ -162,6 +173,9 @@ function TuitionV2PlanContent() {
   const [savingTemplates, setSavingTemplates] = useState(false);
   const [seedingTemplates, setSeedingTemplates] = useState(false);
   const [trainingDayList, setTrainingDayList] = useState<TrainingDayRow[]>([]);
+  const [trainingDayLevel, setTrainingDayLevel] = useState("");
+  const [trainingDaySearch, setTrainingDaySearch] = useState("");
+  const visibleTrainingDays = useMemo(() => filterTrainingDayRows(trainingDayList, trainingDayLevel, trainingDaySearch), [trainingDayList, trainingDayLevel, trainingDaySearch]);
   const [loadingTrainingDays, setLoadingTrainingDays] = useState(false);
   const [savingTrainingDayId, setSavingTrainingDayId] = useState<string | null>(null);
 
@@ -177,6 +191,33 @@ function TuitionV2PlanContent() {
     if (!user) return null;
     return user.getIdToken();
   }, []);
+
+  const loadPools = useCallback(async () => {
+    const token = await fetchToken();
+    if (!token) return;
+    try {
+      const res = await fetch("/api/admin/tuition-v2/pools", { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json();
+      if (res.ok) setPoolNames(data.pools ?? []);
+      else setError(data.error || "Could not load pools");
+    } catch { setError("Could not load pools"); }
+  }, [fetchToken]);
+  useEffect(() => { if (isAdmin) void loadPools(); }, [isAdmin, loadPools]);
+  const addPool = async () => {
+    const token = await fetchToken();
+    if (!token) return;
+    setSavingPool(true); setError("");
+    try {
+      const res = await fetch("/api/admin/tuition-v2/pools", { method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: newPoolName }) });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error || "Could not save pool"); return; }
+      setPoolNames(data.pools); setNewPoolName("");
+      setStatusMsg("Pool added. Existing schedules and invoices are unchanged.");
+    } catch { setError("Could not save pool"); }
+    finally { setSavingPool(false); }
+  };
 
   const loadMonth = useCallback(async () => {
     const token = await fetchToken();
@@ -233,8 +274,8 @@ function TuitionV2PlanContent() {
     if (!token) return;
     setLoadingTrainingDays(true);
     try {
-      // Auto-syncs active roster into V2 enrollments.
-      const res = await fetch(`/api/admin/tuition-v2/enrollments?month=${encodeURIComponent(selectedMonth)}`, {
+      // Editing times must not implicitly sync/refresh an already-started month.
+      const res = await fetch(`/api/admin/tuition-v2/enrollments?sync=0&month=${encodeURIComponent(selectedMonth)}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json().catch(() => ({}));
@@ -250,20 +291,26 @@ function TuitionV2PlanContent() {
     if (isAdmin) void loadTrainingDayList();
   }, [isAdmin, loadTrainingDayList]);
 
-  const toggleTrainingDayWeekday = (id: string, wd: number) => {
-    setTrainingDayList((prev) =>
-      prev.map((s) => {
-        if (s.id !== id) return s;
-        const has = s.regularWeekdays.includes(wd);
-        const next = has
-          ? s.regularWeekdays.filter((n) => n !== wd)
-          : [...s.regularWeekdays, wd].sort((a, b) => a - b);
-        return { ...s, regularWeekdays: next };
-      })
-    );
+  const saveTrainingSlots = async (row: TrainingDayRow) => {
+    const token = await fetchToken();
+    if (!token) return;
+    setSavingTrainingDayId(row.id);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/tuition-v2/enrollments/${row.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ regularSlots: row.regularSlots, effectiveMonth: row.effectiveMonth }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error || "Failed to save times"); return; }
+      setStatusMsg(data.billingNotice);
+      await Promise.all([loadTrainingDayList(), loadSwimmerResponses()]);
+    } catch {
+      setError("Could not save times. Please try again.");
+    } finally { setSavingTrainingDayId(null); }
   };
 
-  const saveTrainingDays = async (row: TrainingDayRow) => {
+  const saveTrainingStartDate = async (row: TrainingDayRow) => {
     const token = await fetchToken();
     if (!token) return;
     setSavingTrainingDayId(row.id);
@@ -280,14 +327,14 @@ function TuitionV2PlanContent() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || "Failed to save training days");
+        setError(data.error || "Failed to save first training date");
         return;
       }
       const data = await res.json().catch(() => ({}));
       await Promise.all([loadSwimmerResponses(), loadTrainingDayList()]);
       const invNote =
         typeof data.invoiceCount === "number" ? ` Updated ${data.invoiceCount} invoice(s).` : "";
-      setStatusMsg(`Training days saved for ${row.swimmerName}.${invNote}${data.billingNotice ? ` ${data.billingNotice}` : ""}`);
+      setStatusMsg(`First training date saved for ${row.swimmerName}.${invNote}${data.billingNotice ? ` ${data.billingNotice}` : ""}`);
     } finally {
       setSavingTrainingDayId(null);
     }
@@ -458,7 +505,7 @@ function TuitionV2PlanContent() {
       setStatusMsg(
         `Level plans saved (${periodCount} schedule period(s)). Tuition and training schedule updated automatically.`
       );
-      await loadMonth();
+      await Promise.all([loadMonth(), loadTrainingDayList(), loadSwimmerResponses()]);
     } finally {
       setSavingPlans(false);
     }
@@ -576,7 +623,7 @@ function TuitionV2PlanContent() {
     setLevelTemplates((prev) => {
       const tpl = prev[level];
       if (!tpl) return prev;
-      return { ...prev, [level]: { ...tpl, weeklySlots: [...tpl.weeklySlots, emptySlot()] } };
+      return { ...prev, [level]: { ...tpl, weeklySlots: [...tpl.weeklySlots, { ...emptySlot(), location: poolNames[0] ?? "" }] } };
     });
   };
 
@@ -615,7 +662,7 @@ function TuitionV2PlanContent() {
   const addWeeklySlot = (level: string) => {
     setLevelPlans((prev) =>
       prev.map((p) =>
-        p.level === level ? { ...p, weeklySlots: [...p.weeklySlots, emptySlot()] } : p
+        p.level === level ? { ...p, weeklySlots: [...p.weeklySlots, { ...emptySlot(), location: poolNames[0] ?? "" }] } : p
       )
     );
   };
@@ -671,7 +718,7 @@ function TuitionV2PlanContent() {
         if (p.level !== level) return p;
         const schedulePeriods = [...(p.schedulePeriods ?? [])];
         const period = { ...schedulePeriods[periodIdx] };
-        period.trainingDates = [...period.trainingDates, emptyTrainingDate(selectedMonth)];
+        period.trainingDates = [...period.trainingDates, { ...emptyTrainingDate(selectedMonth), location: poolNames[0] ?? "" }];
         schedulePeriods[periodIdx] = period;
         return { ...p, schedulePeriods };
       })
@@ -780,31 +827,6 @@ function TuitionV2PlanContent() {
     }
   };
 
-  const addAdjustment = (
-    swimmerId: string,
-    type: "skip_session" | "swap_session" | "add_session",
-    fromSessionId?: string,
-    toSessionId?: string
-  ) => {
-    setSwimmerRows((prev) =>
-      prev.map((row) => {
-        if (row.enrollment.swimmerId !== swimmerId) return row;
-        const adjustments = [...(row.response.adjustments ?? [])];
-        adjustments.push({ type, fromSessionId, toSessionId, note: "" });
-        return { ...row, response: { ...row.response, adjustments } };
-      })
-    );
-  };
-
-  const removeAdjustment = (swimmerId: string, index: number) => {
-    setSwimmerRows((prev) =>
-      prev.map((row) => {
-        if (row.enrollment.swimmerId !== swimmerId) return row;
-        const adjustments = (row.response.adjustments ?? []).filter((_, i) => i !== index);
-        return { ...row, response: { ...row.response, adjustments } };
-      })
-    );
-  };
 
   if (isAdmin === null) {
     return (
@@ -882,15 +904,28 @@ function TuitionV2PlanContent() {
 
         <TuitionV2HubNav month={selectedMonth} />
 
-        <Tabs defaultValue="level-templates">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="flex flex-wrap h-auto">
             <TabsTrigger value="level-templates">Level Templates</TabsTrigger>
             <TabsTrigger value="level-plans">Level Plans</TabsTrigger>
             <TabsTrigger value="no-training">No-training</TabsTrigger>
-            <TabsTrigger value="sessions">Sessions ({activeSessions.length})</TabsTrigger>
+            <TabsTrigger value="sessions">Schedule Preview ({activeSessions.length})</TabsTrigger>
             <TabsTrigger value="training-days">Training Days</TabsTrigger>
             <TabsTrigger value="swimmers">Swimmer Responses</TabsTrigger>
+            <TabsTrigger value="pools">Pools</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="pools" className="mt-4">
+            <Card><CardHeader><CardTitle>Pools</CardTitle>
+              <p className="text-sm text-muted-foreground">Add pool names once, then select them in weekly schedules and training dates. Adding a name never changes existing schedules or invoices.</p>
+            </CardHeader><CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Input aria-label="New pool name" placeholder="Pool name" className="max-w-sm" value={newPoolName} onChange={event => setNewPoolName(event.target.value)} />
+                <Button onClick={() => void addPool()} disabled={savingPool || !newPoolName.trim()}>Add pool</Button>
+              </div>
+              {poolNames.length ? <ul className="space-y-2 text-sm">{poolNames.map(name => <li key={name} className="rounded-md border p-3">{name}</li>)}</ul> : <p className="text-sm text-muted-foreground">No pools registered yet. Previously saved pool names remain available on their existing rows.</p>}
+            </CardContent></Card>
+          </TabsContent>
 
           <TabsContent value="level-templates" className="mt-4 space-y-4">
             <p className="text-sm text-muted-foreground">
@@ -1013,14 +1048,9 @@ function TuitionV2PlanContent() {
                                 }
                                 placeholder="Time"
                               />
-                              <Input
-                                className="flex-1 min-w-[160px]"
-                                value={slot.location}
-                                onChange={(e) =>
-                                  updateTemplateSlot(level, idx, { location: e.target.value })
-                                }
-                                placeholder="Pool"
-                              />
+                              <PoolSelect pools={poolNames} label={`Pool for ${level} template slot ${idx + 1}`}
+                                className="flex-1 min-w-[160px]" value={slot.location}
+                                onChange={location => updateTemplateSlot(level, idx, { location })} />
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1171,16 +1201,14 @@ function TuitionV2PlanContent() {
                               </select>
                               <Input
                                 className="w-32"
+                                aria-label={`${level} weekly time ${idx + 1}`}
                                 value={slot.timeSlot}
                                 onChange={(e) => updateWeeklySlot(level, idx, { timeSlot: e.target.value })}
                                 placeholder="Time"
                               />
-                              <Input
-                                className="flex-1 min-w-[160px]"
-                                value={slot.location}
-                                onChange={(e) => updateWeeklySlot(level, idx, { location: e.target.value })}
-                                placeholder="Pool"
-                              />
+                              <PoolSelect pools={poolNames} label={`Pool for ${level} weekly slot ${idx + 1}`}
+                                className="flex-1 min-w-[160px]" value={slot.location}
+                                onChange={location => updateWeeklySlot(level, idx, { location })} />
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1221,6 +1249,7 @@ function TuitionV2PlanContent() {
                                 <Label className="text-xs">Period start</Label>
                                 <Input
                                   type="date"
+                                  aria-label={`${level} period ${periodIdx + 1} start`}
                                   value={period.startDate}
                                   min={planPeriodDateMin(selectedMonth)}
                                   max={planPeriodDateMax(selectedMonth)}
@@ -1233,6 +1262,7 @@ function TuitionV2PlanContent() {
                                 <Label className="text-xs">Period end</Label>
                                 <Input
                                   type="date"
+                                  aria-label={`${level} period ${periodIdx + 1} end`}
                                   value={period.endDate}
                                   min={period.startDate || planPeriodDateMin(selectedMonth)}
                                   max={planPeriodDateMax(selectedMonth)}
@@ -1274,6 +1304,7 @@ function TuitionV2PlanContent() {
                                     <Label className="text-xs">Date</Label>
                                     <Input
                                       type="date"
+                                      aria-label={`${level} period ${periodIdx + 1} training date ${dateIdx + 1}`}
                                       value={training.date}
                                       min={period.startDate || planPeriodDateMin(selectedMonth)}
                                       max={period.endDate || planPeriodDateMax(selectedMonth)}
@@ -1288,6 +1319,7 @@ function TuitionV2PlanContent() {
                                     <Label className="text-xs">Time</Label>
                                     <Input
                                       className="w-32"
+                                      aria-label={`${level} period ${periodIdx + 1} training time ${dateIdx + 1}`}
                                       value={training.timeSlot}
                                       onChange={(e) =>
                                         updateTrainingDate(level, periodIdx, dateIdx, {
@@ -1299,15 +1331,9 @@ function TuitionV2PlanContent() {
                                   </div>
                                   <div className="flex-1 min-w-[160px]">
                                     <Label className="text-xs">Pool</Label>
-                                    <Input
-                                      value={training.location}
-                                      onChange={(e) =>
-                                        updateTrainingDate(level, periodIdx, dateIdx, {
-                                          location: e.target.value,
-                                        })
-                                      }
-                                      placeholder="Mary Wayte Pool"
-                                    />
+                                    <PoolSelect pools={poolNames} value={training.location}
+                                      label={`Pool for training date ${training.date}`}
+                                      onChange={location => updateTrainingDate(level, periodIdx, dateIdx, { location })} />
                                   </div>
                                   <Button
                                     variant="ghost"
@@ -1400,15 +1426,26 @@ function TuitionV2PlanContent() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Users className="w-5 h-5" />
-                  Training start and weekday changes
+                  Training days and times
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  For existing swimmers, weekday changes take effect next month. New swimmers use these days from their first training date.
-                  Set each new swimmer’s first training date; no sessions or tuition are generated before that date.
+                  Choose the fixed weekdays and one time per day. The saved schedule repeats in later months until changed, starting from the effective month shown below; the current month stays unchanged. First training date is recorded separately.
+                  Record one-off absences in Attendance. Schedule-period overrides and temporary plan adjustments remain separate.
                 </p>
               </CardHeader>
               <CardContent>
-                <div className="flex justify-end gap-2 mb-4">
+                <div className="flex flex-wrap items-end gap-3 mb-4">
+                  <label className="text-xs text-muted-foreground">Level
+                    <select aria-label="Filter training days by level" className="mt-1 block h-9 rounded-md border bg-background px-3 text-sm text-foreground" value={trainingDayLevel} onChange={event => setTrainingDayLevel(event.target.value)}>
+                      <option value="">All levels</option>
+                      {SWIMMER_LEVELS.map(level => <option key={level} value={level}>{level}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-muted-foreground">Swimmer name
+                    <Input aria-label="Search training days by swimmer name" placeholder="Search swimmer name…" className="mt-1 w-64 text-foreground" value={trainingDaySearch} onChange={event => setTrainingDaySearch(event.target.value)} />
+                  </label>
+                  {(trainingDayLevel || trainingDaySearch) && <Button variant="ghost" size="sm" onClick={() => { setTrainingDayLevel(""); setTrainingDaySearch(""); }}>Clear filters</Button>}
+                  <p className="text-xs text-muted-foreground self-center" aria-live="polite">Showing {visibleTrainingDays.length} of {trainingDayList.length} swimmers</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -1427,30 +1464,29 @@ function TuitionV2PlanContent() {
                   <p className="text-muted-foreground py-8 text-center">
                     No active swimmers with a group assignment. Assign a level to swimmers first.
                   </p>
+                ) : visibleTrainingDays.length === 0 ? (
+                  <p className="text-muted-foreground py-8 text-center">No swimmers match these filters. Clear filters to show everyone.</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <caption className="text-left text-sm text-muted-foreground mb-3">Weekday checkboxes set next month’s defaults, or the initial plan for a new swimmer.</caption>
-                      <thead>
+                    <table className="block w-full text-sm xl:table">
+                      <caption className="block text-left text-sm text-muted-foreground mb-3 xl:table-caption">Check each weekday the swimmer regularly attends and choose one time that day. Save fixed schedule keeps this plan for subsequent months until you change it.</caption>
+                      <thead className="sr-only xl:not-sr-only xl:table-header-group">
                         <tr className="text-left border-b text-muted-foreground">
                           <th className="p-2 font-semibold">Swimmer</th>
                           <th className="p-2 font-semibold">Default level</th>
                           <th className="p-2 font-semibold">First training date</th>
-                          <th className="p-2 font-semibold">{monthLabel(selectedMonth)} plan</th>
-                          {WEEKDAYS.map((d) => (
-                            <th key={d} className="p-1 text-center font-semibold w-12">
-                              {d.slice(0, 2)}
-                            </th>
-                          ))}
-                          <th className="p-2 font-semibold">Save</th>
+                          <th className="p-2 font-semibold">{monthLabel(selectedMonth)} saved plan</th>
+                          <th className="p-2 font-semibold">Selected regular days</th>
+                          <th className="p-2 font-semibold">Fixed weekly schedule</th>
+
                         </tr>
                       </thead>
-                      <tbody>
-                        {trainingDayList.map((row) => (
-                          <tr key={row.id} className="border-b">
-                            <td className="p-2 font-medium">{row.swimmerName}</td>
-                            <td className="p-2">{row.level}</td>
-                            <td className="p-2">
+                      <tbody className="grid gap-4 xl:table-row-group">
+                        {visibleTrainingDays.map((row) => (
+                          <tr key={row.id} className="grid grid-cols-1 gap-4 rounded-lg border p-4 md:grid-cols-2 xl:table-row xl:rounded-none xl:border-x-0 xl:border-t-0 xl:p-0">
+                            <td className="min-w-0 font-medium xl:p-2"><span className="block text-xs font-normal text-muted-foreground mb-1 xl:hidden">Swimmer</span>{row.swimmerName}</td>
+                            <td className="min-w-0 xl:p-2"><span className="block text-xs text-muted-foreground mb-1 xl:hidden">Default level</span>{row.level}</td>
+                            <td className="min-w-0 xl:p-2"><span className="block text-xs text-muted-foreground mb-1 xl:hidden">First training date</span>
                               <Input type="date" aria-label={`First training date for ${row.swimmerName}`}
                                 value={row.trainingStartDate}
                                 onChange={(e) => setTrainingDayList((rows) => rows.map((r) =>
@@ -1458,32 +1494,21 @@ function TuitionV2PlanContent() {
                               {!row.trainingStartDate && <p className="text-xs text-muted-foreground mt-1">
                                 {row.trainingStartRequired ? "Required before training or billing" : "Existing swimmer — start date not recorded"}
                               </p>}
+                              <Button size="sm" variant="outline" className="mt-2" onClick={() => void saveTrainingStartDate(row)} disabled={savingTrainingDayId === row.id || !row.trainingStartDate}>Save first training date</Button>
                             </td>
-                            <td className="p-2 text-xs">
+                            <td className="min-w-0 text-xs xl:p-2"><span className="block text-xs text-muted-foreground mb-1 xl:hidden">{monthLabel(selectedMonth)} saved plan</span>
                               {row.monthEnrollment?.level}<br />
-                              {row.monthEnrollment?.regularWeekdays.map((wd) => WEEKDAYS[wd]).join(", ") || "none"}
+                              {row.monthEnrollment?.regularSlots ? row.monthEnrollment.regularSlots.map(slot => `${WEEKDAYS[slot.weekday]} ${slot.timeSlot} · ${slot.location}`).join(", ") || "none" : row.monthEnrollment?.regularWeekdays.map((wd) => WEEKDAYS[wd]).join(", ") || "none"}
                             </td>
-                            {WEEKDAYS.map((_, wd) => (
-                              <td key={wd} className="p-1 text-center">
-                                <Checkbox
-                                  checked={row.regularWeekdays.includes(wd)}
-                                  onCheckedChange={() => toggleTrainingDayWeekday(row.id, wd)}
-                                />
-                              </td>
-                            ))}
-                            <td className="p-2">
-                              <Button
-                                size="sm"
-                                onClick={() => void saveTrainingDays(row)}
-                                disabled={savingTrainingDayId === row.id || (row.trainingStartRequired && !row.trainingStartDate)}
-                              >
-                                {savingTrainingDayId === row.id ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  "Save"
-                                )}
-                              </Button>
+                            <td className="min-w-0 text-xs xl:p-2"><span className="block text-xs text-muted-foreground mb-1 xl:hidden">Selected regular days</span>{[...new Set((row.regularSlots ?? []).map(slot => slot.weekday))].sort((a, b) => a - b).map(day => WEEKDAYS[day]).join(", ") || "No regular days selected"}</td>
+                            <td className="min-w-0 md:col-span-2 xl:min-w-64 xl:p-2"><span className="block text-xs text-muted-foreground mb-2 xl:hidden">Fixed weekly schedule</span>
+                              <TrainingSlotPicker swimmerName={row.swimmerName} effectiveMonth={row.effectiveMonth}
+                                availableSlots={row.availableSlots ?? []} selectedSlots={row.regularSlots ?? []}
+                                saving={savingTrainingDayId === row.id}
+                                onChange={slots => setTrainingDayList(rows => rows.map(r => r.id === row.id ? { ...r, regularSlots: slots } : r))}
+                                onSave={() => void saveTrainingSlots(row)} />
                             </td>
+
                           </tr>
                         ))}
                       </tbody>
@@ -1496,8 +1521,8 @@ function TuitionV2PlanContent() {
 
           <TabsContent value="swimmers" className="mt-4 space-y-4">
             <p className="text-sm text-muted-foreground">
-              All active (non-frozen) swimmers are included automatically. Record family
-              communication: weekday conflicts and temporary skip/swap/add for this month.
+              Coach tools for temporary changes to this month’s planned sessions and tuition, including Skip and Swap.
+              The fixed weekly schedule is selected in Training Days and repeats in later months. Routine absences reported by text are recorded in Attendance.
             </p>
             <div className="flex flex-wrap gap-2">
               <Input
@@ -1550,6 +1575,12 @@ function TuitionV2PlanContent() {
                   </CardHeader>
                   {open && (
                     <CardContent className="space-y-4 border-t pt-4">
+                      <div className="rounded-md border bg-muted/30 p-3 text-sm">
+                        <p className="text-xs text-muted-foreground mb-2">Date-range schedule overrides are managed per level in Schedule periods. They apply to all swimmers at that level.</p>
+                        <Button size="sm" variant="outline" onClick={() => { setExpandedLevel(enrollment.level); setActiveTab("level-plans"); }}>
+                          Edit level schedule periods
+                        </Button>
+                      </div>
                       <div>
                         <p className="text-sm mb-2">First training date: {enrollment.trainingStartDate ||
                           (enrollment.trainingStartRequired ? "Not set — training and billing paused" : "Not recorded (existing swimmer)")}</p>
@@ -1583,13 +1614,13 @@ function TuitionV2PlanContent() {
                         )}
                         {planDatesNotBillable.length > 0 && (
                           <p className="text-xs text-amber-700 mt-1">
-                            In plan but not billable (no-training or cancelled):{" "}
+                            In plan but not currently billable (check closures, start date, unavailability or responses):{" "}
                             {planDatesNotBillable.map((d) => formatDateShort(d)).join(", ")}
                           </p>
                         )}
                       </div>
                       <div>
-                        <Label className="text-sm">Cannot attend weekday (this month)</Label>
+                        <Label className="text-sm">Temporary override for this month only — exclude these weekdays from planned sessions (affects tuition)</Label>
                         <div className="flex flex-wrap gap-2 mt-2">
                           {WEEKDAYS.map((name, wd) => (
                             <label key={wd} className="flex items-center gap-1 text-sm">
@@ -1604,101 +1635,9 @@ function TuitionV2PlanContent() {
                           ))}
                         </div>
                       </div>
-                      <div>
-                        <Label className="text-sm">Temporary adjustments</Label>
-                        {(response.adjustments ?? []).map((adj, idx) => (
-                          <div key={idx} className="text-xs mt-1 flex items-center gap-2">
-                            <span>
-                              {adj.type}
-                              {adj.fromSessionId ? ` from ${adj.fromSessionId}` : ""}
-                              {adj.toSessionId ? ` → ${adj.toSessionId}` : ""}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6"
-                              onClick={() => removeAdjustment(enrollment.swimmerId, idx)}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        ))}
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          <select
-                            id={`skip-${enrollment.swimmerId}`}
-                            className="border rounded px-2 py-1 text-sm max-w-md"
-                            defaultValue=""
-                          >
-                            <option value="">Skip session…</option>
-                            {(billablePreview.length > 0 ? billablePreview : levelSessions).map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {formatDateShort(s.date)} {s.timeSlot}
-                                {s.extraTraining ? " (period)" : ""}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              const sel = document.getElementById(
-                                `skip-${enrollment.swimmerId}`
-                              ) as HTMLSelectElement;
-                              if (sel?.value)
-                                addAdjustment(enrollment.swimmerId, "skip_session", sel.value);
-                            }}
-                          >
-                            Add skip
-                          </Button>
-                        </div>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          <select
-                            id={`swap-from-${enrollment.swimmerId}`}
-                            className="border rounded px-2 py-1 text-sm"
-                            defaultValue=""
-                          >
-                            <option value="">Swap from…</option>
-                            {levelSessions.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {formatDateShort(s.date)}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            id={`swap-to-${enrollment.swimmerId}`}
-                            className="border rounded px-2 py-1 text-sm"
-                            defaultValue=""
-                          >
-                            <option value="">Swap to…</option>
-                            {levelSessions.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {formatDateShort(s.date)}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              const from = document.getElementById(
-                                `swap-from-${enrollment.swimmerId}`
-                              ) as HTMLSelectElement;
-                              const to = document.getElementById(
-                                `swap-to-${enrollment.swimmerId}`
-                              ) as HTMLSelectElement;
-                              if (from?.value && to?.value)
-                                addAdjustment(
-                                  enrollment.swimmerId,
-                                  "swap_session",
-                                  from.value,
-                                  to.value
-                                );
-                            }}
-                          >
-                            Add swap
-                          </Button>
-                        </div>
-                      </div>
+                      <SessionResponseEditor enrollment={enrollment} sessions={activeSessions}
+                        response={response} coverage={schedulePeriodCoverage(levelPlans, selectedMonth)} disabled={savingResponses}
+                        onChange={next => setSwimmerRows(rows => rows.map(row => row.enrollment.swimmerId === enrollment.swimmerId ? { ...row, response: next } : row))} />
                     </CardContent>
                   )}
                 </Card>

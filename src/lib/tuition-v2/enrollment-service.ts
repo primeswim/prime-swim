@@ -8,9 +8,13 @@ import {
   TUITION_V2_SETTINGS_DOC,
 } from "@/lib/tuition-v2/constants";
 import { currentCalendarMonth } from "@/lib/tuition-v2/shared-ui";
-import type { TuitionV2SwimmerEnrollment } from "@/lib/tuition-v2/types";
+import type { TuitionV2SwimmerEnrollment, TuitionV2WeeklySlot } from "@/lib/tuition-v2/types";
 import { isAssignedSwimmerLevel } from "@/lib/swimmer-levels";
 
+import { normalizeWeeklySlots } from "./templates";
+import { loadLevelPlans } from "./month-service";
+import { enrollmentForMonth } from "./enrollment-schedule";
+import { normalizeBillingMonth } from "./shared-ui";
 import { validTrainingStartDate } from "./enrollment-schedule";
 
 function normalizeWeekdays(raw: unknown): number[] {
@@ -93,6 +97,7 @@ export function parseEnrollmentDoc(
     active: raw.active !== false,
     levelByMonth: readLevelByMonth(raw.levelByMonth),
     weekdaysByMonth: readWeekdaysByMonth(raw.weekdaysByMonth),
+    regularSlotsByMonth: readSlotsByMonth(raw.regularSlotsByMonth),
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
   };
 }
@@ -379,6 +384,44 @@ export async function updateEnrollmentRegularWeekdays(
     ...(trainingStartDate !== undefined ? { trainingStartDate, trainingStartRequired: true } : {}),
     weekdaysByMonth,
   };
+  await saveSwimmerEnrollment(db, updated);
+  return updated;
+}
+
+function readSlotsByMonth(raw: unknown): Record<string, TuitionV2WeeklySlot[]> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  return Object.fromEntries(Object.entries(raw).filter(([month]) => normalizeBillingMonth(month))
+    .map(([month, slots]) => [month, normalizeWeeklySlots(slots)]));
+}
+
+/** Explicit recurring times are future-only. Never refresh an already-started month. */
+export async function updateEnrollmentRegularSlots(
+  db: Firestore, swimmerId: string, raw: unknown, effectiveMonth: string,
+  now = new Date()
+): Promise<TuitionV2SwimmerEnrollment | null> {
+  if (normalizeBillingMonth(effectiveMonth) !== effectiveMonth || effectiveMonth <= currentCalendarMonth(now)) {
+    throw new Error("Time selections must take effect in a future month");
+  }
+  const slots = normalizeWeeklySlots(raw);
+  if (!Array.isArray(raw) || slots.length !== raw.length) throw new Error("Invalid training slots");
+  const key = (slot: TuitionV2WeeklySlot) => JSON.stringify([slot.weekday, slot.timeSlot, slot.location]);
+  if (slots.some(slot => !Number.isInteger(slot.weekday)) || new Set(slots.map(key)).size !== slots.length) {
+    throw new Error("Invalid or duplicate training slots");
+  }
+  if (new Set(slots.map(slot => slot.weekday)).size !== slots.length) {
+    throw new Error("Choose only one training time per weekday");
+  }
+  const snap = await db.collection(TUITION_V2_ENROLLMENT_COLLECTION).doc(swimmerId).get();
+  const enrollment = parseEnrollmentDoc(swimmerId, snap.data());
+  if (!enrollment || enrollment.active === false) return null;
+  const plans = await loadLevelPlans(db, effectiveMonth);
+  const available = plans.find(plan => plan.level === enrollmentForMonth(enrollment, effectiveMonth).level)?.weeklySlots ?? [];
+  if (slots.some(slot => !available.some(option => key(slot) === key(option)))) {
+    throw new Error("Selected time is not offered for this level");
+  }
+  const updated = { ...enrollment, regularSlotsByMonth: {
+    ...enrollment.regularSlotsByMonth, [effectiveMonth]: slots,
+  } };
   await saveSwimmerEnrollment(db, updated);
   return updated;
 }

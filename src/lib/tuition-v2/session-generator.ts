@@ -272,10 +272,13 @@ export function generateSessionsForMonth(
       }
 
       const weekday = weekdayForDate(date);
-      const slot = slotForWeekday(plan.weeklySlots, weekday);
-      if (!slot) continue;
-      if (isTrainingClosed(closures, date, slot.location, slot.timeSlot)) continue;
-      sessions.push(makeSession(date, plan.level, slot.timeSlot, slot.location));
+      const slots = plan.weeklySlots.filter(s => s.weekday === weekday);
+      for (const [index, slot] of slots.entries()) {
+        if (isTrainingClosed(closures, date, slot.location, slot.timeSlot)) continue;
+        const session = makeSession(date, plan.level, slot.timeSlot, slot.location);
+        if (index > 0) session.requiresSlotSelection = true;
+        sessions.push(session);
+      }
     }
   }
 
@@ -346,6 +349,7 @@ export function normalizeSession(raw: unknown, id: string): TuitionV2Session | n
     cancelled: s.cancelled === true,
     cancelReason: typeof s.cancelReason === "string" ? s.cancelReason : undefined,
     extraTraining: s.extraTraining === true,
+    ...(s.requiresSlotSelection === true ? { requiresSlotSelection: true } : {}),
   };
 }
 

@@ -298,7 +298,9 @@ export function normalizeLevelPlan(
   const schedulePeriods = month ? migrateLegacyPlanFields(r, month) : normalizeSchedulePeriods(r.schedulePeriods);
   return {
     level,
-    weeklySlots: weeklySlots.length ? weeklySlots : base.weeklySlots,
+    // An explicitly saved empty schedule is a month snapshot, not a request
+    // to inherit subsequently edited defaults.
+    weeklySlots: Array.isArray(r.weeklySlots) ? weeklySlots : base.weeklySlots,
     schedulePeriods,
     notes: typeof r.notes === "string" ? r.notes : "",
     updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : undefined,

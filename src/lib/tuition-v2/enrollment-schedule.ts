@@ -8,9 +8,14 @@ export function enrollmentForMonth(
   const level = enrollment.levelByMonth?.[month];
   const days = enrollment.weekdaysByMonth?.[month];
   const nextLevel = level && level !== enrollment.level ? level : enrollment.level;
-  const nextDays = days ?? enrollment.regularWeekdays;
-  if (nextLevel === enrollment.level && nextDays === enrollment.regularWeekdays) return enrollment;
-  return { ...enrollment, level: nextLevel, regularWeekdays: nextDays };
+  const effective = Object.keys(enrollment.regularSlotsByMonth ?? {}).filter(key => key <= month).sort().pop();
+  const regularSlots = effective ? enrollment.regularSlotsByMonth![effective] : enrollment.regularSlotsByMonth ? undefined : enrollment.regularSlots;
+  const nextDays = regularSlots !== undefined
+    ? [...new Set(regularSlots.map(slot => slot.weekday))].sort((a, b) => a - b)
+    : days ?? enrollment.regularWeekdays;
+  if (regularSlots !== undefined) return { ...enrollment, level: nextLevel, regularWeekdays: nextDays, regularSlots };
+  if (nextLevel === enrollment.level && nextDays === enrollment.regularWeekdays && regularSlots === enrollment.regularSlots) return enrollment;
+  return { ...enrollment, level: nextLevel, regularWeekdays: nextDays, regularSlots };
 }
 
 

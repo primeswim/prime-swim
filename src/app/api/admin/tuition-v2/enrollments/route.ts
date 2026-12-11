@@ -3,6 +3,8 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { authErrorResponse, requireTuitionV2Admin } from "@/lib/tuition-v2/admin-auth";
+import { getNextMonth } from "@/lib/tuition-v2/shared-ui";
+import { loadLevelPlans } from "@/lib/tuition-v2/month-service";
 import { enrollmentForMonth } from "@/lib/tuition-v2/enrollment-schedule";
 import { listSwimmerEnrollments, syncActiveSwimmerEnrollments } from "@/lib/tuition-v2/enrollment-service";
 import {
@@ -30,11 +32,19 @@ export async function GET(req: Request) {
       }
     }
     const enrollments = await listSwimmerEnrollments(adminDb);
+    const effectiveMonth = getNextMonth();
+    const plans = await loadLevelPlans(adminDb, effectiveMonth);
+    const slotsFor = (e: typeof enrollments[number]) => plans.find(plan => plan.level === enrollmentForMonth(e, effectiveMonth).level)?.weeklySlots ?? [];
     const swimmers = enrollments.map((e) => ({
       id: e.swimmerId,
       swimmerName: e.swimmerName,
       level: e.level,
       regularWeekdays: e.regularWeekdays,
+      effectiveMonth,
+      regularSlots: enrollmentForMonth(e, effectiveMonth).regularSlots ??
+        slotsFor(e).filter((slot, index, slots) =>
+          e.regularWeekdays.includes(slot.weekday) && slots.findIndex(s => s.weekday === slot.weekday) === index),
+      availableSlots: slotsFor(e),
       trainingStartDate: e.trainingStartDate ?? "",
       trainingStartRequired: e.trainingStartRequired === true,
       monthEnrollment: /^\d{4}-\d{2}$/.test(url.searchParams.get("month") ?? "")

@@ -105,7 +105,13 @@ export function getBillableSessionsForSwimmer(
       continue;
     }
     if (isInsideSchedulePeriod(session)) continue;
-    if (!enrollment.regularWeekdays.includes(session.weekday)) continue;
+    if (enrollment.regularSlots !== undefined) {
+      if (!enrollment.regularSlots.some(slot => slot.weekday === session.weekday &&
+        slot.timeSlot === session.timeSlot && slot.location === session.location)) continue;
+    } else {
+      if (session.requiresSlotSelection) continue;
+      if (!enrollment.regularWeekdays.includes(session.weekday)) continue;
+    }
     if (isWeekdayUnavailable(session.weekday, enrollment, response)) continue;
     billableIds.add(session.id);
   }

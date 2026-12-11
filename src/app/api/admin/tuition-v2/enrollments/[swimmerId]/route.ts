@@ -3,7 +3,7 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { authErrorResponse, parseMonthParam, requireTuitionV2Admin } from "@/lib/tuition-v2/admin-auth";
-import { updateEnrollmentRegularWeekdays } from "@/lib/tuition-v2/enrollment-service";
+import { updateEnrollmentRegularWeekdays, updateEnrollmentRegularSlots } from "@/lib/tuition-v2/enrollment-service";
 import { validTrainingStartDate } from "@/lib/tuition-v2/enrollment-schedule";
 import { openBillingMonths, refreshMonthDerivedData } from "@/lib/tuition-v2/refresh-month";
 
@@ -17,7 +17,20 @@ export async function PATCH(req: Request, ctx: RouteCtx) {
       return NextResponse.json({ error: "Missing swimmer id" }, { status: 400 });
     }
 
-    const body = (await req.json()) as { regularWeekdays?: unknown; refreshMonth?: unknown; trainingStartDate?: unknown };
+    const body = (await req.json()) as { regularWeekdays?: unknown; refreshMonth?: unknown; trainingStartDate?: unknown; regularSlots?: unknown; effectiveMonth?: unknown };
+    if (body.regularSlots !== undefined) {
+      const effectiveMonth = typeof body.effectiveMonth === "string" ? parseMonthParam(body.effectiveMonth) : null;
+      if (!effectiveMonth) return NextResponse.json({ error: "A future effective month is required" }, { status: 400 });
+      let enrollment;
+      try {
+        enrollment = await updateEnrollmentRegularSlots(adminDb, swimmerId, body.regularSlots, effectiveMonth);
+      } catch (error) {
+        return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid time selections" }, { status: 400 });
+      }
+      if (!enrollment) return NextResponse.json({ error: "Swimmer not found" }, { status: 404 });
+      // Do not calculate, publish, or rewrite any existing month on a time-selection save.
+      return NextResponse.json({ ok: true, enrollment, billingNotice: `Times saved from ${effectiveMonth}. Recalculate that future month when ready.` });
+    }
     if (!Array.isArray(body.regularWeekdays)) {
       return NextResponse.json({ error: "Missing regularWeekdays array" }, { status: 400 });
     }
