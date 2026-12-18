@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import Header from "@/components/header"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { USA_SWIMMING_TRANSFER_GUIDE } from "@/lib/club-transfer"
 import {
   FileText,
   Calendar,
@@ -296,6 +297,13 @@ export default function SchoolPoliciesPage() {
                           <p className="text-slate-700 leading-relaxed">{item}</p>
                         </div>
                       ))}
+                      {policy.id === "club-transfers" && (
+                        <Button asChild className="h-auto max-w-full whitespace-normal bg-blue-700 text-left hover:bg-blue-800">
+                          <a href={USA_SWIMMING_TRANSFER_GUIDE} target="_blank" rel="noopener noreferrer">
+                            USA Swimming 转会操作指南（英文）
+                          </a>
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>

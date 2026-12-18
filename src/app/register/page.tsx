@@ -4,6 +4,7 @@ import ZellePaymentStep from "@/components/ZellePaymentStep"
 import { onAuthStateChanged } from "firebase/auth"
 import { auth } from "@/lib/firebase"
 import { getSwimmerBirthDateError } from "@/lib/swimmer-age"
+import { USA_SWIMMING_TRANSFER_GUIDE } from "@/lib/club-transfer"
 import { formatUSPhone } from "@/lib/us-phone"
 import type { User as FirebaseUser } from "firebase/auth"
 import { useRouter } from "next/navigation"
@@ -317,12 +318,14 @@ export default function RegisterPage() {
                       <p lang="zh-Hans">
                         请在完成 Prime Swim Academy 队内注册后三周内，通过 USA Swimming 完成转会。逾期未完成转会，泳员的训练资格将立即终止。
                       </p>
+                      <Button asChild className="h-auto max-w-full whitespace-normal bg-blue-700 text-left hover:bg-blue-800">
+                        <a href={USA_SWIMMING_TRANSFER_GUIDE} target="_blank" rel="noopener noreferrer">
+                          USA Swimming transfer instructions / <span lang="zh-Hans">转会操作指南</span>
+                        </a>
+                      </Button>
                       <div className="flex flex-wrap gap-x-4 gap-y-2 font-medium text-blue-700 underline-offset-2">
                         <Link href="/school-policy#club-transfers" target="_blank" rel="noopener noreferrer" className="underline">Team Policy (English)</Link>
                         <Link href="/school-policy-cn#club-transfers" target="_blank" rel="noopener noreferrer" className="underline" lang="zh-Hans">队伍政策（中文）</Link>
-                        <a href="https://swimssupport.usaswimming.org/support/solutions/articles/48001280368-how-to-request-a-transfer-to-a-different-club" target="_blank" rel="noreferrer" className="underline">
-                          USA Swimming transfer instructions
-                        </a>
                       </div>
                     </div>
                   )}
