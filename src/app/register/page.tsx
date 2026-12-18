@@ -289,25 +289,26 @@ export default function RegisterPage() {
                 </ul>
               </div>
               <fieldset className="space-y-3">
-                <legend id="club-transfer-question" className="text-sm font-medium">
-                  Is the swimmer transferring from another USA Swimming member club? *{" "}
-                  <span lang="zh-Hans">这位泳员是否从其他 USA Swimming 会员俱乐部转入？</span>
+                <legend id="club-transfer-question" className="text-sm font-semibold text-slate-900">
+                  Is the swimmer transferring from another USA Swimming member club? *
                 </legend>
                 <RadioGroup
                   aria-labelledby="club-transfer-question"
                   required
                   value={clubTransferAnswer}
                   onValueChange={setClubTransferAnswer}
-                  className="flex gap-6"
+                  className="grid max-w-xs grid-cols-2 gap-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <RadioGroupItem value="yes" id="club-transfer-yes" />
-                    <Label htmlFor="club-transfer-yes">Yes / <span lang="zh-Hans">是</span></Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <RadioGroupItem value="no" id="club-transfer-no" />
-                    <Label htmlFor="club-transfer-no">No / <span lang="zh-Hans">否</span></Label>
-                  </div>
+                  {(["Yes", "No"] as const).map((label) => (
+                    <RadioGroupItem
+                      key={label}
+                      value={label.toLowerCase()}
+                      className="group flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-slate-400 bg-white px-4 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 data-[state=checked]:border-blue-700 data-[state=checked]:bg-blue-700 data-[state=checked]:text-white"
+                    >
+                      <span aria-hidden="true" className="h-4 w-4 rounded-full border border-current group-data-[state=checked]:border-[5px]" />
+                      {label}
+                    </RadioGroupItem>
+                  ))}
                 </RadioGroup>
                 <div aria-live="polite">
                   {clubTransferAnswer === "yes" && (
@@ -315,17 +316,14 @@ export default function RegisterPage() {
                       <p>
                         Complete your swimmer’s club transfer to Prime Swim Academy through USA Swimming within three weeks of completing team registration. If the transfer is incomplete at the deadline, the swimmer’s eligibility to participate in practice ends immediately.
                       </p>
-                      <p lang="zh-Hans">
-                        请在完成 Prime Swim Academy 队内注册后三周内，通过 USA Swimming 完成转会。逾期未完成转会，泳员的训练资格将立即终止。
-                      </p>
                       <Button asChild className="h-auto max-w-full whitespace-normal bg-blue-700 text-left hover:bg-blue-800">
                         <a href={USA_SWIMMING_TRANSFER_GUIDE} target="_blank" rel="noopener noreferrer">
-                          USA Swimming transfer instructions / <span lang="zh-Hans">转会操作指南</span>
+                          USA Swimming transfer instructions
                         </a>
                       </Button>
                       <div className="flex flex-wrap gap-x-4 gap-y-2 font-medium text-blue-700 underline-offset-2">
                         <Link href="/school-policy#club-transfers" target="_blank" rel="noopener noreferrer" className="underline">Team Policy (English)</Link>
-                        <Link href="/school-policy-cn#club-transfers" target="_blank" rel="noopener noreferrer" className="underline" lang="zh-Hans">队伍政策（中文）</Link>
+                        <Link href="/school-policy-cn#club-transfers" target="_blank" rel="noopener noreferrer" className="underline">Team Policy (Chinese)</Link>
                       </div>
                     </div>
                   )}
