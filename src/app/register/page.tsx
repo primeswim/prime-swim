@@ -56,6 +56,9 @@ const emergencyRelationships = [
   "Friend or family friend", "Neighbor", "Caregiver or babysitter", "Other",
 ]
 
+const primaryButtonClass = "bg-slate-800 hover:bg-slate-700 text-white rounded-full px-6"
+const secondaryButtonClass = "border-0 shadow-lg bg-white hover:bg-slate-50 text-slate-800 rounded-full px-6"
+
 export default function RegisterPage() {
   const [swimmerId, setSwimmerId] = useState<string | null>(null)
   const [user, setUser] = useState<FirebaseUser | null>(null)
@@ -297,18 +300,21 @@ export default function RegisterPage() {
                   required
                   value={clubTransferAnswer}
                   onValueChange={setClubTransferAnswer}
-                  className="grid max-w-xs grid-cols-2 gap-3"
+                  className="flex flex-wrap gap-3"
                 >
-                  {(["Yes", "No"] as const).map((label) => (
-                    <RadioGroupItem
-                      key={label}
-                      value={label.toLowerCase()}
-                      className="group flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-slate-400 bg-white px-4 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 data-[state=checked]:border-blue-700 data-[state=checked]:bg-blue-700 data-[state=checked]:text-white"
-                    >
-                      <span aria-hidden="true" className="h-4 w-4 rounded-full border border-current group-data-[state=checked]:border-[5px]" />
-                      {label}
-                    </RadioGroupItem>
-                  ))}
+                  {(["yes", "no"] as const).map((answer) => {
+                    const selected = clubTransferAnswer === answer
+                    return (
+                      <Button
+                        key={answer}
+                        asChild
+                        variant={selected ? "default" : "outline"}
+                        className={`min-w-20 cursor-pointer ${selected ? primaryButtonClass : secondaryButtonClass}`}
+                      >
+                        <RadioGroupItem value={answer}>{answer === "yes" ? "Yes" : "No"}</RadioGroupItem>
+                      </Button>
+                    )
+                  })}
                 </RadioGroup>
                 <div aria-live="polite">
                   {clubTransferAnswer === "yes" && (
@@ -1035,7 +1041,7 @@ export default function RegisterPage() {
                 variant="outline"
                 onClick={prevStep}
                 disabled={currentStep === 1}
-                className="border-0 shadow-lg bg-white hover:bg-slate-50 text-slate-800 rounded-full px-6"
+                className={secondaryButtonClass}
               >
                 Previous
               </Button>
@@ -1044,7 +1050,7 @@ export default function RegisterPage() {
                 <Button
                   onClick={nextStep}
                   disabled={!isStepComplete()}
-                  className="bg-slate-800 hover:bg-slate-700 text-white rounded-full px-6"
+                  className={primaryButtonClass}
                 >
                   Next Step
                 </Button>
