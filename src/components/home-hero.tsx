@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { ArrowRight, Trophy } from "lucide-react";
-import HeroWater from "./hero-water";
+import HomeHeroPhotos from "./home-hero-photos";
 import TryoutLink from "./tryout-link";
 import styles from "./home-hero.module.css";
 
@@ -8,16 +8,7 @@ export default function HomeHero() {
   return (
     <>
       <section className={styles.hero} aria-labelledby="home-hero-title">
-        <Image
-          src="/images/hero-butterfly-v2.jpg"
-          alt="Female swimmer performing butterfly in a white Prime Swim cap"
-          width={1672}
-          height={941}
-          priority
-          sizes="100vw"
-          className={styles.photo}
-        />
-        <HeroWater />
+        <HomeHeroPhotos />
         <div className={styles.shade} aria-hidden="true" />
         <div className={`container mx-auto px-4 ${styles.content}`}>
           <span className={styles.eyebrow}>Prime Swim Academy</span>

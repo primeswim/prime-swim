@@ -1,7 +1,10 @@
 .hero {
+  --hero-height: clamp(540px, 43vw, 680px);
   position: relative;
   isolation: isolate;
-  min-height: clamp(540px, 43vw, 680px);
+  display: grid;
+  align-items: end;
+  min-height: var(--hero-height);
   overflow: hidden;
   background: #082b4d;
   color: #fff;
@@ -9,6 +12,19 @@
 
 .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; z-index: -3; }
 .water { z-index: -3; pointer-events: none; opacity: 0; }
+.carouselPhoto { opacity: 0; transition: opacity 600ms ease; }
+.carouselPhoto[data-active="true"] { opacity: 1; }
+.photo.trainingPhoto { object-fit: contain; object-position: center; }
+.trainingBackdrop { background-position: center; background-size: cover; filter: blur(24px) brightness(.65); transform: scale(1.06); }
+.carouselWater { transition: opacity 180ms ease; }
+.photoControls { position: absolute; z-index: 1; right: max(24px, calc((100% - 1216px) / 2)); bottom: 104px; display: flex; align-items: center; gap: 2px; padding: 2px 5px; border-radius: 999px; background: #082b4dc7; }
+.photoControls button { display: grid; width: 28px; height: 36px; place-items: center; color: #fff; cursor: pointer; }
+.photoControls button:disabled { cursor: default; }
+.photoControls button:focus-visible { outline: 2px solid #bae6fd; outline-offset: -3px; border-radius: 999px; }
+.photoDot::after { content: ""; width: 7px; height: 7px; border-radius: 99px; background: #c5eaff99; }
+.photoDot[aria-current="true"]::after { width: 15px; background: #fff; }
+.photoControls .photoPlayback { width: 34px; }
+.photoPlayback svg { width: 15px; height: 15px; }
 .shade {
   position: absolute;
   inset: 0;
@@ -18,7 +34,8 @@
 }
 .content {
   position: relative;
-  padding-top: clamp(200px, 18vw, 300px);
+  width: 100%;
+  padding-top: 64px;
   padding-bottom: 128px;
 }
 .eyebrow { font-size: 14px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: #c5eaff; }
@@ -41,8 +58,10 @@
 .benefits span { font-size: 18px; font-weight: 600; line-height: 1.25; }
 @media (min-width: 641px) and (max-width: 900px) { .benefits li { padding: 0 8px; } .benefits span { font-size: 14px; } .benefitIcon, .benefitLogo { width: 52px; height: 48px; } }
 @media (max-width: 640px) {
-  .hero { min-height: 600px; aspect-ratio: auto; }
+  .hero { --hero-height: 600px; }
   .photo { height: 420px; object-position: 82% top; mask-image: linear-gradient(#000 75%, transparent 100%); }
+  .photo.trainingPhoto { object-position: center top; mask-image: none; }
+  .photoControls { top: 292px; right: 16px; bottom: auto; }
   .shade { background: linear-gradient(0deg, #042448fa 5%, #042448b0 47%, #04244810 95%); }
   .content { padding-top: 340px; padding-bottom: 104px; }
   .content h1 { font-size: clamp(32px, 8.4vw, 46px); margin-bottom: 18px; }
@@ -57,4 +76,4 @@
   .benefits span { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
   .benefitIcon, .benefitLogo { width: clamp(32px, 9vw, 48px); height: 40px; max-width: 100%; flex-shrink: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .actions a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .actions a, .carouselPhoto, .carouselWater { transition: none; } }

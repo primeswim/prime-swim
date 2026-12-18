@@ -12,20 +12,32 @@ uniform sampler2D photo;
 uniform vec2 size;
 uniform vec2 imageSize;
 uniform float focusX;
+uniform float focusY;
+uniform bool containPhoto;
 uniform sampler2D surface;
 void main() {
   vec2 point = vec2(uv.x, 1. - uv.y) * size;
   vec2 slope = (texture2D(surface, vec2(uv.x, 1. - uv.y)).rg - vec2(128. / 255.)) * 2.;
-  vec2 offset = slope * (imageSize * max(size.x / imageSize.x, size.y / imageSize.y)) * .04;
-  float light = pow(max(0., dot(slope, normalize(vec2(-.6, 1.)))), 4.);
-  float scale = max(size.x / imageSize.x, size.y / imageSize.y);
+  vec2 fit = size / imageSize;
+  float scale = containPhoto ? min(fit.x, fit.y) : max(fit.x, fit.y);
   vec2 crop = imageSize * scale - size;
-  vec2 samplePoint = (point + offset + vec2(crop.x * focusX, 0.)) / (imageSize * scale);
+  vec2 photoPoint = (point + crop * vec2(focusX, focusY)) / (imageSize * scale);
+  if (containPhoto && (any(lessThan(photoPoint, vec2(0.))) || any(greaterThan(photoPoint, vec2(1.))))) {
+    gl_FragColor = vec4(0.);
+    return;
+  }
+  vec2 samplePoint = photoPoint + slope * .04;
+  float light = pow(max(0., dot(slope, normalize(vec2(-.6, 1.)))), 4.);
   gl_FragColor = vec4(texture2D(photo, clamp(samplePoint, .001, .999)).rgb + light, 1.);
 }`;
 
 /** Decorative refraction layer; the accessible Next image remains underneath. */
-export default function HeroWater({ src = "/images/hero-butterfly-v2.jpg", className }: { src?: string; className?: string }) {
+export default function HeroWater({
+  src = "/images/hero-butterfly-v2.jpg",
+  className,
+  containPhoto = false,
+  mouseMoveOnly = false,
+}: { src?: string; className?: string; containPhoto?: boolean; mouseMoveOnly?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -59,7 +71,8 @@ export default function HeroWater({ src = "/images/hero-butterfly-v2.jpg", class
     const position = gl.getAttribLocation(program, "position");
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    const uniforms = Object.fromEntries(["size", "imageSize", "focusX", "surface"].map(name => [name, gl.getUniformLocation(program, name)]));
+    const uniforms = Object.fromEntries(["size", "imageSize", "focusX", "focusY", "containPhoto", "surface"].map(name => [name, gl.getUniformLocation(program, name)]));
+    gl.uniform1i(uniforms.containPhoto, containPhoto ? 1 : 0);
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -154,22 +167,15 @@ export default function HeroWater({ src = "/images/hero-butterfly-v2.jpg", class
       gl.viewport(0, 0, width, canvasHeight);
       gl.uniform2f(uniforms.size, rect.width, rect.height);
       gl.uniform2f(uniforms.imageSize, image.naturalWidth, image.naturalHeight);
-      gl.uniform1f(uniforms.focusX, window.matchMedia("(max-width: 640px)").matches ? .82 : .5);
+      const mobile = window.matchMedia("(max-width: 640px)").matches;
+      gl.uniform1f(uniforms.focusX, !containPhoto && mobile ? .82 : .5);
+      gl.uniform1f(uniforms.focusY, containPhoto && !mobile ? .5 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       canvas.style.opacity = "1";
       frame = requestAnimationFrame(draw);
     };
-    const disturb = (event: PointerEvent) => {
-      if (!ready || motion.matches || !visible || document.hidden) return;
+    const addRipple = (x: number, y: number, radius: number, strength: number) => {
       const now = performance.now() / 1000;
-      const rect = resize();
-      const x = (event.clientX - rect.left) / rect.width * columns;
-      const y = (event.clientY - rect.top) / rect.height * rows;
-      if (x < 0 || y < 0 || x >= columns || y >= rows) return;
-      if (event.target instanceof Element && event.target.closest("a, button")) return;
-      const click = event.type === "pointerdown";
-      const radius = (click ? 30 : 20) * columns / rect.width;
-      const strength = click ? .14 : .01;
       // One soft circular impulse per pointer event, as in the reference.
       // Avoid painting an interpolated trench along the drag path.
       for (let sy = Math.max(1, Math.floor(y - radius)); sy <= Math.min(rows - 2, Math.ceil(y + radius)); sy++) {
@@ -181,6 +187,17 @@ export default function HeroWater({ src = "/images/hero-butterfly-v2.jpg", class
       lastDrop = now;
       if (!frame) { lastStep = now; frame = requestAnimationFrame(draw); }
     };
+    const disturb = (event: PointerEvent) => {
+      if (!ready || motion.matches || !visible || document.hidden) return;
+      if (mouseMoveOnly && event.pointerType !== "mouse") return;
+      if (event.target instanceof Element && event.target.closest("a, button")) return;
+      const rect = resize();
+      const x = (event.clientX - rect.left) / rect.width * columns;
+      const y = (event.clientY - rect.top) / rect.height * rows;
+      if (x < 0 || y < 0 || x >= columns || y >= rows) return;
+      const click = event.type === "pointerdown";
+      addRipple(x, y, (click ? 30 : 20) * columns / rect.width, click ? .14 : .01);
+    };
     image.onload = () => {
       if (disposed) return;
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -191,7 +208,7 @@ export default function HeroWater({ src = "/images/hero-butterfly-v2.jpg", class
     const observer = new IntersectionObserver(entries => { visible = entries[0].isIntersecting; if (!visible) stop(); });
     observer.observe(host);
     host.addEventListener("pointermove", disturb, { passive: true });
-    host.addEventListener("pointerdown", disturb, { passive: true });
+    if (!mouseMoveOnly) host.addEventListener("pointerdown", disturb, { passive: true });
     motion.addEventListener("change", stop);
     document.addEventListener("visibilitychange", stop);
     canvas.addEventListener("webglcontextlost", stop);
@@ -211,7 +228,7 @@ export default function HeroWater({ src = "/images/hero-butterfly-v2.jpg", class
       gl.deleteProgram(program);
       shaders.forEach(shader => gl.deleteShader(shader));
     };
-  }, [src]);
+  }, [src, containPhoto, mouseMoveOnly]);
 
   return <canvas ref={ref} className={className ?? `${styles.photo} ${styles.water}`} aria-hidden="true" />;
 }
