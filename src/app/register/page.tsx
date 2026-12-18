@@ -74,6 +74,7 @@ export default function RegisterPage() {
   const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [currentStep, setCurrentStep] = useState(1)
+  const [clubTransferAnswer, setClubTransferAnswer] = useState("")
 
   const [formData, setFormData] = useState({
     // Child Info
@@ -284,15 +285,49 @@ export default function RegisterPage() {
                     </a>{" "}
                     under My Family or My Account → General Info.
                   </li>
-                  <li>
-                    <strong>Joining from another club?</strong>{" "}
-                    <a href="https://swimssupport.usaswimming.org/support/solutions/articles/48001280368-how-to-request-a-transfer-to-a-different-club" target="_blank" rel="noreferrer" className="font-medium text-blue-700 underline underline-offset-2">
-                      Request a transfer
-                    </a>{" "}
-                    to Prime Swim Academy early to avoid meet entry delays.
-                  </li>
                 </ul>
               </div>
+              <fieldset className="space-y-3">
+                <legend id="club-transfer-question" className="text-sm font-medium">
+                  Is the swimmer transferring from another USA Swimming member club? *{" "}
+                  <span lang="zh-Hans">这位泳员是否从其他 USA Swimming 会员俱乐部转入？</span>
+                </legend>
+                <RadioGroup
+                  aria-labelledby="club-transfer-question"
+                  required
+                  value={clubTransferAnswer}
+                  onValueChange={setClubTransferAnswer}
+                  className="flex gap-6"
+                >
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="yes" id="club-transfer-yes" />
+                    <Label htmlFor="club-transfer-yes">Yes / <span lang="zh-Hans">是</span></Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="no" id="club-transfer-no" />
+                    <Label htmlFor="club-transfer-no">No / <span lang="zh-Hans">否</span></Label>
+                  </div>
+                </RadioGroup>
+                <div aria-live="polite">
+                  {clubTransferAnswer === "yes" && (
+                    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-slate-800">
+                      <p>
+                        Complete your swimmer’s club transfer to Prime Swim Academy through USA Swimming within three weeks of completing team registration. If the transfer is incomplete at the deadline, the swimmer’s eligibility to participate in practice ends immediately.
+                      </p>
+                      <p lang="zh-Hans">
+                        请在完成 Prime Swim Academy 队内注册后三周内，通过 USA Swimming 完成转会。逾期未完成转会，泳员的训练资格将立即终止。
+                      </p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 font-medium text-blue-700 underline-offset-2">
+                        <Link href="/school-policy#club-transfers" target="_blank" rel="noopener noreferrer" className="underline">Team Policy (English)</Link>
+                        <Link href="/school-policy-cn#club-transfers" target="_blank" rel="noopener noreferrer" className="underline" lang="zh-Hans">队伍政策（中文）</Link>
+                        <a href="https://swimssupport.usaswimming.org/support/solutions/articles/48001280368-how-to-request-a-transfer-to-a-different-club" target="_blank" rel="noreferrer" className="underline">
+                          USA Swimming transfer instructions
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </fieldset>
             </CardContent>
           </Card>
         )
@@ -901,7 +936,7 @@ export default function RegisterPage() {
   const isStepComplete = () => {
     switch (currentStep) {
       case 1:
-        return Boolean(formData.childFirstName && formData.childLastName && !birthDateError && formData.childGender)
+        return Boolean(formData.childFirstName && formData.childLastName && !birthDateError && formData.childGender && clubTransferAnswer)
       case 2:
         return Boolean(
           formData.parentFirstName &&

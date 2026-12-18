@@ -38,8 +38,8 @@ const policies = [
     title: "Club Transfers",
     icon: RefreshCw,
     content: [
-      "Swimmers joining PrimeSwim from another USA Swimming member club must complete their club transfer to PrimeSwim through USA Swimming within three weeks of completing their PrimeSwim team registration.",
-      "If the transfer is incomplete at the deadline, the swimmer’s eligibility to participate in PrimeSwim practices ends immediately.",
+      "Swimmers joining Prime Swim Academy from another USA Swimming member club must complete their club transfer to Prime Swim Academy through USA Swimming within three weeks of completing their team registration.",
+      "If the transfer is incomplete at the deadline, the swimmer’s eligibility to participate in Prime Swim Academy practices ends immediately.",
       "This policy helps clarify each swimmer’s club affiliation and prevent misunderstandings between clubs.",
     ],
   },
