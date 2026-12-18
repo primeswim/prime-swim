@@ -34,6 +34,16 @@ const policies = [
     ],
   },
   {
+    id: "club-transfers",
+    title: "俱乐部转会",
+    icon: RefreshCw,
+    content: [
+      "从其他 USA Swimming 会员俱乐部转入 PrimeSwim 的运动员，必须在完成 PrimeSwim 队内注册之日起三周内，通过 USA Swimming 完成转入 PrimeSwim 的手续。",
+      "若未在规定期限内完成转会，运动员参加 PrimeSwim 训练的资格将在期限届满时立即终止。",
+      "此规定旨在明确运动员的俱乐部注册归属，避免俱乐部之间产生误会。",
+    ],
+  },
+  {
     id: "returned-swimmer",
     title: "返队泳员重新报名",
     icon: RefreshCw,
