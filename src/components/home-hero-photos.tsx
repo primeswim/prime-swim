@@ -10,7 +10,7 @@ const photos = [
   { src: "/images/hero-butterfly-v2.jpg", width: 1672, height: 941, alt: "A swimmer performing butterfly in a Prime Swim cap", training: false },
   { src: "/images/training-preview/rain-dive-crop.webp", width: 1418, height: 1102, alt: "A swimmer diving into an outdoor pool in the rain", training: true },
   { src: "/images/training-preview/6464-enhanced.webp", width: 1500, height: 1420, alt: "Swimmers practicing in outdoor pool lanes at night", training: true },
-  { src: "/images/training-preview/6524-enhanced.webp", width: 1500, height: 1320, alt: "A coach talking with swimmers in the pool", training: true },
+  { src: "/images/training-preview/6531.webp", width: 1500, height: 1074, alt: "Prime Swim swimmers splashing together at the end of a pool lane", training: true },
   { src: "/images/training-preview/6834-enhanced.webp", width: 1500, height: 900, alt: "Swimmers training under the pool flags", training: true },
 ];
 
