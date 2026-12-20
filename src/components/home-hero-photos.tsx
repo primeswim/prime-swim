@@ -8,6 +8,7 @@ import styles from "./home-hero.module.css";
 
 const photos = [
   { src: "/images/hero-butterfly-v2.jpg", width: 1672, height: 941, alt: "A swimmer performing butterfly in a Prime Swim cap", training: false },
+  { src: "/images/training-preview/night-dive.webp", width: 1264, height: 1744, alt: "A swimmer diving into an outdoor pool during evening practice", training: true },
   { src: "/images/training-preview/6464.jpg", width: 1400, height: 1330, alt: "Swimmers practicing in outdoor pool lanes at night", training: true },
   { src: "/images/training-preview/6524.jpg", width: 1400, height: 1242, alt: "A coach talking with swimmers in the pool", training: true },
   { src: "/images/training-preview/6834.jpg", width: 1400, height: 840, alt: "Swimmers training under the pool flags", training: true },

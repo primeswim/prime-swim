@@ -1,4 +1,5 @@
 import { ChartNoAxesCombined, Target, Trophy, Waves } from "lucide-react";
+import Image from "next/image";
 import styles from "./why-choose-prime.module.css";
 
 const reasons = [
@@ -15,6 +16,15 @@ export default function WhyChoosePrime() {
         <div className={styles.heading}>
           <h2 id="why-prime-title">Our Training Approach</h2>
           <p>More Than Swimming. Building Better Athletes.</p>
+        </div>
+        <div className={styles.photo}>
+          <Image
+            src="/images/training-preview/rain-start.webp"
+            alt="A swimmer poised on a starting block in the rain"
+            width={1136}
+            height={1888}
+            sizes="(min-width: 1248px) 517px, (min-width: 800px) 43vw, (min-width: 481px) calc(100vw - 48px), calc(100vw - 32px)"
+          />
         </div>
         <div className={styles.grid}>
           {reasons.map(({ icon: Icon, title, description }) => (
