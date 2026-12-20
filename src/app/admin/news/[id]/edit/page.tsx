@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { app, storage } from "@/lib/firebase";
+import { app } from "@/lib/firebase";
 import { useIsAdminFromDB } from "@/hooks/useIsAdminFromDB";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { NEWS_IMAGE_MAX_BYTES, uploadNewsImage } from "@/lib/news-image-upload";
 import Header from "@/components/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -97,8 +97,8 @@ export default function EditNewsPage() {
         setError("Please select an image file");
         return;
       }
-      if (file.size > 5 * 1024 * 1024) {
-        setError("Image size must be less than 5MB");
+      if (file.size > NEWS_IMAGE_MAX_BYTES) {
+        setError("Image size must be 4 MB or smaller");
         return;
       }
       setImageFile(file);
@@ -111,7 +111,7 @@ export default function EditNewsPage() {
     }
   };
 
-  // 上传图片到Firebase Storage
+  // 上传新闻图片
   const uploadImage = async (): Promise<string | null> => {
     if (!imageFile) {
       return imageUrl || null;
@@ -119,11 +119,9 @@ export default function EditNewsPage() {
 
     setUploadingImage(true);
     try {
-      const timestamp = Date.now();
-      const fileName = `news/${timestamp}_${imageFile.name}`;
-      const storageRef = ref(storage, fileName);
-      await uploadBytes(storageRef, imageFile);
-      const downloadURL = await getDownloadURL(storageRef);
+      const user = auth.currentUser;
+      if (!user) throw new Error("Please sign in again.");
+      const downloadURL = await uploadNewsImage(imageFile, await user.getIdToken());
       setImageUrl(downloadURL);
       setUploadingImage(false);
       return downloadURL;
@@ -392,7 +390,7 @@ export default function EditNewsPage() {
                       className="cursor-pointer"
                       disabled={uploadingImage}
                     />
-                    <p className="text-xs text-slate-500 mt-1">Max size: 5MB. Supported formats: JPG, PNG, GIF, WebP</p>
+                    <p className="text-xs text-slate-500 mt-1">Max size: 4 MB. Supported formats: JPG, PNG, GIF, WebP</p>
                   </div>
                   {imagePreview && (
                     <Button
@@ -429,7 +427,8 @@ export default function EditNewsPage() {
                 <Label htmlFor="imageUrl">Or Enter Image URL</Label>
                 <Input
                   id="imageUrl"
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   value={imageUrl}
                   onChange={(e) => {
                     setImageUrl(e.target.value);
